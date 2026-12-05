@@ -107,8 +107,11 @@ export interface LlmTestResult {
 export const api = {
   listTasks: () => invoke<TaskRow[]>("list_tasks"),
   getTask: (taskId: string) => invoke<TaskDetail>("get_task", { taskId }),
-  createTask: (spec: SearchSpec) => invoke<TaskRow>("create_task", { spec }),
+  createTask: (spec: SearchSpec, rawQuery?: string) =>
+    invoke<TaskRow>("create_task", { spec, rawQuery: rawQuery ?? null }),
   cancelTask: (taskId: string) => invoke<void>("cancel_task", { taskId }),
+  checkProductPrice: (productId: number) =>
+    invoke<Product>("check_product_price", { productId }),
   exportMarkdown: (taskId: string, path?: string) =>
     invoke<string>("export_markdown", { taskId, path: path ?? null }),
   connectBrowser: () => invoke<void>("connect_browser"),

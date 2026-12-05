@@ -39,7 +39,7 @@ function connect() {
     send({
       type: "hello",
       token: "searchshop-local",
-      version: "0.1.0",
+      version: "0.1.1",
       browser: detectBrowser(),
     });
   };
@@ -97,6 +97,8 @@ async function handleCommand(action, payload) {
       return extractProducts();
     case "next":
       return nextPage(payload.page);
+    case "inspect":
+      return inspectProduct(payload.url);
     case "focus":
       return focusTab();
     case "ping":
@@ -114,6 +116,40 @@ function isTaobaoUrl(url) {
   return /^https?:\/\/([^/]+\.)?(taobao|tmall)\.com(?::\d+)?(?:[/?#]|$)/i.test(
     url || ""
   );
+}
+
+function isTaobaoItemUrl(url) {
+  return /^https?:\/\/(item\.taobao\.com|detail\.tmall\.com|item\.tmall\.com)\/item\.htm\?[^#]*\bid=\d+/i.test(
+    url || ""
+  );
+}
+
+async function inspectProduct(url) {
+  const target = (url || "").trim();
+  if (!isTaobaoItemUrl(target)) {
+    throw new Error("只允许解析淘宝/天猫商品详情页");
+  }
+
+  const tab = await chrome.tabs.create({ url: target, active: false });
+  if (!tab || tab.id === undefined) {
+    throw new Error("无法打开商品详情页");
+  }
+
+  try {
+    await waitForLoad(tab.id, 30000);
+    await sleep(1800);
+    const data = await execute(tab.id, readSkuOptions);
+    if (!data || !Array.isArray(data.skus) || data.skus.length === 0) {
+      throw new Error("没有在详情页解析到套餐价格");
+    }
+    return data;
+  } finally {
+    try {
+      await chrome.tabs.remove(tab.id);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 async function findTab() {
@@ -454,6 +490,86 @@ function clickNext() {
   next.scrollIntoView({ block: "center" });
   next.click();
   return true;
+}
+
+async function readSkuOptions() {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const priceFromText = (text) => {
+    const match = String(text || "").match(/[¥￥]\s*([\d,]+(?:\.\d+)?)/);
+    return match ? Number(match[1].replace(/,/g, "")) : null;
+  };
+
+  const readPrice = () => {
+    const selectors = [
+      '[class*="Price--"]',
+      '[class*="priceWrap"]',
+      '[class*="Price"]',
+      '[class*="price"]',
+    ];
+    for (const selector of selectors) {
+      const elements = Array.from(document.querySelectorAll(selector));
+      for (const element of elements) {
+        const text = (element.innerText || "").trim();
+        if (!text || text.length > 40) continue;
+        const price = priceFromText(text);
+        if (price && price > 0) return price;
+      }
+    }
+    const match = (document.body.innerText || "").match(
+      /[¥￥]\s*([\d,]+(?:\.\d+)?)/,
+    );
+    return match ? Number(match[1].replace(/,/g, "")) : null;
+  };
+
+  const selector = [
+    '[class*="SkuItem"]',
+    '[class*="skuItem"]',
+    '[class*="Sku"] [class*="Item"]',
+    '[class*="sku"] [class*="item"]',
+    '[role="radio"]',
+  ].join(",");
+
+  const seen = new Set();
+  const elements = [];
+  for (const element of Array.from(document.querySelectorAll(selector))) {
+    const name = (element.innerText || "").trim().replace(/\s+/g, " ");
+    if (!name || name.length < 2 || name.length > 80 || seen.has(name)) continue;
+    if (element.offsetParent === null) continue;
+    const disabled =
+      element.getAttribute("aria-disabled") === "true" ||
+      String(element.className || "").includes("disabled");
+    if (disabled) continue;
+    seen.add(name);
+    elements.push(element);
+    if (elements.length >= 30) break;
+  }
+
+  const skus = [];
+  for (const element of elements) {
+    try {
+      element.scrollIntoView({ block: "center", inline: "nearest" });
+      for (const type of ["mouseover", "mousedown", "mouseup", "click"]) {
+        element.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+          }),
+        );
+      }
+      await sleep(400);
+      const name = (element.innerText || "").trim().replace(/\s+/g, " ");
+      const price = readPrice();
+      if (name && price && price > 0) {
+        skus.push({ name, price });
+      }
+    } catch {
+      // 单个套餐解析失败不影响其他套餐
+    }
+  }
+
+  return { title: document.title, skus };
 }
 
 connect();

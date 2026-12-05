@@ -70,6 +70,16 @@ pub async fn get_task_spec(db: &Db, id: &str) -> Result<SearchSpec> {
     Ok(serde_json::from_str(&spec_json)?)
 }
 
+pub async fn update_task_spec(db: &Db, id: &str, spec: &SearchSpec) -> Result<()> {
+    let spec_json = serde_json::to_string(spec)?;
+    sqlx::query("UPDATE tasks SET spec_json = ? WHERE id = ?")
+        .bind(spec_json)
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 pub async fn insert_task(
     db: &Db,
     id: &str,
@@ -193,6 +203,35 @@ pub async fn insert_product(db: &Db, task_id: &str, seed: &ProductSeed) -> Resul
     .bind(seed.ai_score)
     .bind(seed.ai_reason.as_deref())
     .bind(seed.rank_no)
+    .fetch_one(db)
+    .await?;
+    Ok(product)
+}
+
+pub async fn get_product(db: &Db, id: i64) -> Result<Product> {
+    let product = sqlx::query_as::<_, Product>(
+        "SELECT id, task_id, site_item_id, title, price, sales, rating, shop_name, item_url, image_url, sponsored, ai_score, ai_reason, rank_no \
+         FROM products WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    Ok(product)
+}
+
+pub async fn update_product_price(
+    db: &Db,
+    id: i64,
+    price: f64,
+    ai_reason: &str,
+) -> Result<Product> {
+    let product = sqlx::query_as::<_, Product>(
+        "UPDATE products SET price = ?, ai_reason = ? WHERE id = ? \
+         RETURNING id, task_id, site_item_id, title, price, sales, rating, shop_name, item_url, image_url, sponsored, ai_score, ai_reason, rank_no",
+    )
+    .bind(price)
+    .bind(ai_reason)
+    .bind(id)
     .fetch_one(db)
     .await?;
     Ok(product)

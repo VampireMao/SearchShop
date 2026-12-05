@@ -841,6 +841,23 @@ button {
   line-height: 1.4;
 }
 
+.product-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-self: center;
+  gap: 6px;
+}
+
+.price-hint {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .link-btn {
   flex: 0 0 auto;
   align-self: center;
@@ -857,6 +874,11 @@ button {
   border-color: #b7ead5;
   background: var(--brand-soft);
   color: var(--brand-strong);
+}
+
+.link-btn:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .statusbar {

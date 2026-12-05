@@ -61,6 +61,22 @@ pub struct Product {
     pub rank_no: Option<i64>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkuOption {
+    pub name: String,
+    pub price: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkuInspection {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub skus: Vec<SkuOption>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDetail {

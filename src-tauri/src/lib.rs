@@ -79,6 +79,7 @@ pub fn run() {
             commands::export_markdown,
             commands::connect_browser,
             commands::focus_browser,
+            commands::check_product_price,
             commands::resume_task,
             commands::browser_status,
             commands::extension_dir,

@@ -33,9 +33,13 @@ function extractKeywords(input: string): string {
   return input
     .replace(/(帮我|帮忙|请)\s*(搜索|搜一下|搜|查找|找一下|找|查一下|查)/g, " ")
     .replace(/^(搜索|搜一下|搜|查找|找一下|找|查一下|查)\s*/g, " ")
+    .replace(
+      /^(?:(?:请问|请帮我|请|帮我|帮忙)\s*)?(?:我想要|我想买|我想找|我想看看|我要买|我要找|我需要|我要|想要|想买|想找|需要|求推荐|推荐一下|推荐(?=\s*一[款个台块]))(?:\s*一[款个台块])?\s*/g,
+      " ",
+    )
     .replace(/价格\s*\d+(\.\d+)?\s*(元|块)?\s*(以内|以下|内|左右|封顶)?/g, "")
     .replace(
-      /(不超过|不高于|最多|低于|小于|预算)\s*\d+(\.\d+)?\s*(元|块)?/g,
+      /(价格\s*)?(不超过|不高于|最多|低于|小于|预算)\s*\d+(\.\d+)?\s*(元|块)?/g,
       "",
     )
     .replace(/\d+(\.\d+)?\s*(元|块)\s*(以内|以下|内|左右|封顶)?/g, "")
@@ -45,23 +49,31 @@ function extractKeywords(input: string): string {
       "",
     )
     .replace(/\d+(\.\d+)?\s*分\s*(以上|及以上|以下)/g, "")
-    .replace(/按(销量|价格|综合|评分)(排序)?/g, "")
     .replace(
-      /(销量优先|热销|好评优先|口碑优先|价格从低到高|评分从高到低|评分从高|价格从高到低)/g,
+      /按(?:照)?\s*(?:销量|价格|综合|评分|好评|口碑|热销)(?:\s*从(?:低到高|高到低))?\s*(?:排序|排列)?/g,
       " ",
     )
+    .replace(
+      /(销量优先|热销|好评优先|口碑优先|价格从低到高|评分从高到低|评分从高|价格从高到低)(?:排序|排列)?/g,
+      " ",
+    )
+    .replace(/从(?:低到高|高到低)(?:排序|排列)?/g, " ")
     .replace(/(最便宜|便宜的|低价|价格低|性价比高|划算)(的)?/g, " ")
     .replace(/[，,。！!？?]/g, " ")
     .replace(/\s+/g, " ")
-    .replace(/^\s*的+\s*/, "")
+    .replace(/^\s*(?:一[款个台块]\s*)?的*\s*/, "")
     .trim();
 }
 
 function detectSort(input: string): string {
   if (/销量|卖得最多|热销/.test(input)) return "sales_desc";
-  if (/按评分|评分从高|好评优先|口碑优先/.test(input)) return "rating_desc";
+  if (/按(?:照)?评分|评分从高|好评优先|口碑优先/.test(input)) {
+    return "rating_desc";
+  }
   if (
-    /最便宜|便宜|低价|价格低|性价比高|划算|价格从低|按价格/.test(input)
+    /最便宜|便宜|低价|价格低|性价比高|划算|价格从低|按(?:照)?价格/.test(
+      input,
+    )
   ) {
     return "price_asc";
   }
@@ -326,7 +338,7 @@ export const useTaskStore = defineStore("task", {
         maxPages: 5,
       };
 
-      const task = await api.createTask(spec);
+      const task = await api.createTask(spec, raw);
       this.activeTask = task;
       this.steps = [];
       this.products = [];
@@ -350,6 +362,15 @@ export const useTaskStore = defineStore("task", {
       this.running = false;
       this.activeTask.status = "cancelled";
       await this.refreshTasks();
+    },
+
+    async checkPrice(product: Product) {
+      const updated = await api.checkProductPrice(product.id);
+      const index = this.products.findIndex((item) => item.id === updated.id);
+      if (index >= 0) {
+        this.products[index] = updated;
+      }
+      return updated;
     },
 
     async exportMarkdown(path?: string) {

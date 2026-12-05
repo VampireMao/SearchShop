@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useMessage } from "naive-ui";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import type { Product } from "../api";
 import { useTaskStore } from "../stores/task";
 
 const store = useTaskStore();
 const message = useMessage();
+const checkingId = ref<number | null>(null);
 
 const rankingLabel = computed(() => {
   const step = store.steps.find((item) => item.kind === "rank");
@@ -37,10 +39,27 @@ function openItem(url: string) {
   openUrl(url).catch(() => message.error("无法打开商品链接"));
 }
 
+function priceLabel(price: number) {
+  if (!Number.isFinite(price)) return "-";
+  return price.toFixed(2).replace(/\.?0+$/, "");
+}
+
 function salesLabel(sales: number | null) {
   if (sales === null) return "-";
   if (sales >= 10000) return `${(sales / 10000).toFixed(1)}万`;
   return String(sales);
+}
+
+async function checkPrice(product: Product) {
+  checkingId.value = product.id;
+  try {
+    const updated = await store.checkPrice(product);
+    message.success(`已核价：¥${priceLabel(updated.price)}`);
+  } catch (error) {
+    message.error(String(error));
+  } finally {
+    checkingId.value = null;
+  }
 }
 </script>
 
@@ -65,6 +84,9 @@ function salesLabel(sales: number | null) {
         任务 {{ store.activeTask.id.slice(0, 8) }}
       </span>
     </div>
+    <div v-if="store.products.length > 0" class="price-hint">
+      搜索卡片价格可能是最低 SKU（配件）价，可点「核价」确认主商品套餐价。
+    </div>
 
     <div class="product-list">
       <article
@@ -76,7 +98,7 @@ function salesLabel(sales: number | null) {
         <div class="product-main">
           <div class="product-title">{{ product.title }}</div>
           <div class="product-meta">
-            <span class="price">¥{{ product.price.toFixed(0) }}</span>
+            <span class="price">¥{{ priceLabel(product.price) }}</span>
             <span>销量 {{ salesLabel(product.sales) }}</span>
             <span>评分 {{ product.rating?.toFixed(1) ?? "-" }}</span>
             <span v-if="product.aiScore !== null" class="score">
@@ -89,9 +111,18 @@ function salesLabel(sales: number | null) {
             <span>{{ product.aiReason }}</span>
           </div>
         </div>
-        <button class="link-btn" @click="openItem(product.itemUrl)">
-          打开
-        </button>
+        <div class="product-actions">
+          <button
+            class="link-btn"
+            :disabled="checkingId === product.id"
+            @click="checkPrice(product)"
+          >
+            {{ checkingId === product.id ? "核价中…" : "核价" }}
+          </button>
+          <button class="link-btn" @click="openItem(product.itemUrl)">
+            打开
+          </button>
+        </div>
       </article>
 
       <div v-if="store.products.length === 0" class="empty-state">

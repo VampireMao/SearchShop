@@ -9,7 +9,10 @@ use crate::agent::AgentCommand;
 use crate::db;
 use crate::llm::{self, LlmSettings, LlmSettingsInput, LlmTestResult};
 use crate::markdown;
-use crate::models::{AppInfo, BrowserInfo, SearchSpec, TaskDetail, TaskRow};
+use crate::models::{
+    AppInfo, BrowserInfo, Product, SearchSpec, SkuInspection, TaskDetail, TaskRow,
+};
+use crate::ranking;
 use crate::state::AppState;
 
 #[tauri::command]
@@ -38,6 +41,7 @@ pub async fn get_task(task_id: String, state: State<'_, AppState>) -> Result<Tas
 #[tauri::command]
 pub async fn create_task(
     spec: SearchSpec,
+    raw_query: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<TaskRow, String> {
     let keywords = spec.keywords.trim().to_string();
@@ -49,8 +53,13 @@ pub async fn create_task(
     spec.max_pages = spec.max_pages.clamp(1, 10);
     spec.top_n = spec.top_n.clamp(1, 50);
 
+    let query = raw_query
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| keywords.clone());
+
     let id = Uuid::new_v4().to_string();
-    let task = db::insert_task(&state.db, &id, &spec, &keywords, spec.max_pages)
+    let task = db::insert_task(&state.db, &id, &spec, &query, spec.max_pages)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -120,6 +129,65 @@ pub async fn focus_browser(state: State<'_, AppState>) -> Result<(), String> {
         .call("focus", json!({}), Duration::from_secs(10))
         .await
         .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn check_product_price(
+    product_id: i64,
+    state: State<'_, AppState>,
+) -> Result<Product, String> {
+    if !state.bridge.is_connected() {
+        return Err("浏览器扩展未连接；请先加载或刷新 extension 目录".into());
+    }
+
+    let product = db::get_product(&state.db, product_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let spec = db::get_task_spec(&state.db, &product.task_id)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let data = state
+        .bridge
+        .call(
+            "inspect",
+            json!({ "url": product.item_url }),
+            Duration::from_secs(90),
+        )
+        .await
+        .map_err(|e| format!("核价失败：{e}"))?;
+
+    let inspection: SkuInspection =
+        serde_json::from_value(data).map_err(|e| format!("解析 SKU 数据失败：{e}"))?;
+    let page_title = if inspection.title.trim().is_empty() {
+        "商品详情页"
+    } else {
+        inspection.title.trim()
+    };
+    if inspection.skus.is_empty() {
+        return Err(format!(
+            "「{page_title}」没有解析到套餐价格，请手动打开确认"
+        ));
+    }
+
+    let sku = ranking::select_main_sku(&inspection.skus, &spec.keywords).ok_or_else(|| {
+        format!("「{page_title}」没有找到与搜索关键词匹配的套餐")
+    })?;
+
+    let note = format!(
+        "已核价：{} · ¥{:.2}（搜索卡片价 ¥{:.2}）",
+        sku.name, sku.price, product.price
+    );
+    let reason = match product.ai_reason.as_deref() {
+        Some(existing) if !existing.trim().is_empty() && !existing.starts_with("已核价") => {
+            format!("{note}；{existing}")
+        }
+        _ => note,
+    };
+
+    db::update_product_price(&state.db, product_id, sku.price, &reason)
+        .await
         .map_err(|e| e.to_string())
 }
 

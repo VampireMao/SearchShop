@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use crate::bridge::ExtensionBridge;
 use crate::db;
 use crate::llm;
-use crate::models::{BrowserInfo, Product, ProductSeed, TaskEvent, TaskStep};
+use crate::models::{BrowserInfo, Product, ProductSeed, SearchSpec, TaskEvent, TaskStep};
 use crate::ranking;
 use crate::taobao;
 
@@ -103,7 +103,7 @@ async fn next_page(ctx: &AgentContext, page_no: i64) -> Result<bool> {
 
 async fn run_real_task(ctx: &AgentContext, task_id: &str) -> Result<()> {
     let task = db::get_task(&ctx.db, task_id).await?;
-    let spec = db::get_task_spec(&ctx.db, task_id).await?;
+    let mut spec = db::get_task_spec(&ctx.db, task_id).await?;
     let total = task.total.max(1);
 
     if task.status == "cancelled" {
@@ -118,7 +118,48 @@ async fn run_real_task(ctx: &AgentContext, task_id: &str) -> Result<()> {
     db::set_task_status(&ctx.db, task_id, "running", None).await?;
     emit_state(ctx, task_id, "running", "任务已启动", 0, total);
 
-    run_step(ctx, task_id, 1, "parse", "解析搜索需求", 200, total).await?;
+    let parse_step = db::insert_step(
+        &ctx.db,
+        task_id,
+        1,
+        "parse",
+        "active",
+        "正在解析搜索需求…",
+    )
+    .await?;
+    emit_step(ctx, task_id, parse_step.clone(), "running", total);
+
+    let mut parse_message = format!("本地解析：{}", describe_spec(&spec));
+    let settings = llm::load_settings(&ctx.db).await.ok();
+    if settings.as_ref().map(llm::is_configured).unwrap_or(false) {
+        match llm::parse_search_spec(&ctx.db, &task.query).await {
+            Ok(parsed) => {
+                apply_parsed_query(&mut spec, parsed);
+                db::update_task_spec(&ctx.db, task_id, &spec).await?;
+                parse_message = format!("AI 解析：{}", describe_spec(&spec));
+            }
+            Err(error) => {
+                parse_message = format!(
+                    "AI 解析失败，使用本地解析：{}（{}）",
+                    describe_spec(&spec),
+                    truncate_text(&error.to_string(), 80)
+                );
+            }
+        }
+    }
+
+    if is_cancelled(ctx, task_id) {
+        db::update_step_status(&ctx.db, parse_step.id, "cancelled").await?;
+        return Err(anyhow!("任务已取消"));
+    }
+
+    db::update_step_message(&ctx.db, parse_step.id, &parse_message).await?;
+    db::update_step_status(&ctx.db, parse_step.id, "done").await?;
+    let mut done_parse_step = parse_step;
+    done_parse_step.status = "done".to_string();
+    done_parse_step.message = parse_message;
+    emit_step(ctx, task_id, done_parse_step, "running", total);
+
     run_step(
         ctx,
         task_id,
@@ -420,6 +461,53 @@ fn take_resume(ctx: &AgentContext, task_id: &str) -> bool {
         .lock()
         .map(|mut set| set.remove(task_id))
         .unwrap_or(false)
+}
+
+fn apply_parsed_query(spec: &mut SearchSpec, parsed: llm::ParsedQuery) {
+    if !parsed.keywords.trim().is_empty() {
+        spec.keywords = parsed.keywords;
+    }
+    if parsed.price_min.is_some() {
+        spec.price_min = parsed.price_min;
+    }
+    if parsed.price_max.is_some() {
+        spec.price_max = parsed.price_max;
+    }
+    if parsed.min_rating.is_some() {
+        spec.min_rating = parsed.min_rating;
+    }
+    if parsed.sort != "relevance" {
+        spec.sort = parsed.sort;
+    }
+    if !parsed.exclude.is_empty() {
+        spec.exclude = parsed.exclude;
+    }
+}
+
+fn describe_spec(spec: &SearchSpec) -> String {
+    let mut parts = vec![format!("「{}」", spec.keywords)];
+    if let Some(min) = spec.price_min {
+        parts.push(format!("≥{min} 元"));
+    }
+    if let Some(max) = spec.price_max {
+        parts.push(format!("≤{max} 元"));
+    }
+    if let Some(rating) = spec.min_rating {
+        parts.push(format!("评分≥{rating}"));
+    }
+    parts.push(
+        match spec.sort.as_str() {
+            "price_asc" => "价格升序",
+            "sales_desc" => "销量优先",
+            "rating_desc" => "评分优先",
+            _ => "综合排序",
+        }
+        .to_string(),
+    );
+    if !spec.exclude.is_empty() {
+        parts.push(format!("排除：{}", spec.exclude.join("、")));
+    }
+    parts.join(" · ")
 }
 
 fn truncate_text(value: &str, max_chars: usize) -> String {
