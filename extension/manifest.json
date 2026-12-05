@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "SearchShop Bridge",
+  "version": "0.1.0",
+  "description": "在你自己已登录的 Edge/Chrome 里执行 SearchShop 淘宝搜索采集。",
+  "permissions": ["tabs", "scripting"],
+  "host_permissions": ["*://*.taobao.com/*", "*://*.tmall.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "SearchShop Bridge"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' ws://127.0.0.1:17890"
+  }
+}
