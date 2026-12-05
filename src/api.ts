@@ -87,6 +87,7 @@ export interface LlmSettings {
   model: string;
   temperature: number;
   apiKeySet: boolean;
+  configured: boolean;
 }
 
 export interface LlmSettingsInput {

@@ -154,7 +154,7 @@ tag 版本必须和 `tauri.conf.json` 的 `version` 一致，否则 Release work
 
 如果使用安装包，点击 App 里的 **打开扩展目录**，加载安装目录下的 `extension` 文件夹即可。
 
-> 扩展只申请 `tabs`、`scripting` 权限，以及淘宝/天猫域名的 host 权限；它只和本机 `ws://127.0.0.1:17890` 通信，不上传任何数据。
+> 扩展只申请 `scripting` 权限和淘宝/天猫域名的 host 权限；它只和本机 `ws://127.0.0.1:17890` 通信，不上传任何数据。
 
 详细说明见 [extension/README.md](extension/README.md)。
 
@@ -212,7 +212,9 @@ tag 版本必须和 `tauri.conf.json` 的 `version` 一致，否则 Release work
 
 - 接口需要兼容 OpenAI 的 `POST /chat/completions`。
 - Base URL 可以填到 `/v1`，也可以直接填完整的 `/chat/completions`。
+- 远程端点必须使用 `https://`；只有 `127.0.0.1`、`localhost` 等本机地址允许 `http://`。
 - API Key 保存到系统凭据管理器（Windows Credential Manager），不会写入 SQLite，也不会回传给前端；前端只知道“是否已保存”。
+- 未保存模型配置时不会调用任何模型端点，直接使用本地排序。
 - 建议先点 **测试连接**，成功后再保存。
 - 模型需要能按提示返回 JSON；如果返回格式不合法，任务会自动回退到本地排序，并在时间线里显示原因。
 

@@ -44,7 +44,12 @@ function extractKeywords(input: string): string {
       /评分\s*(?:≥|>=|>)?\s*\d+(\.\d+)?\s*(分)?\s*(以上|及以上|以下)?/g,
       "",
     )
+    .replace(/\d+(\.\d+)?\s*分\s*(以上|及以上|以下)/g, "")
     .replace(/按(销量|价格|综合|评分)(排序)?/g, "")
+    .replace(
+      /(销量优先|热销|好评优先|口碑优先|价格从低到高|评分从高到低|评分从高|价格从高到低)/g,
+      " ",
+    )
     .replace(/(最便宜|便宜的|低价|价格低|性价比高|划算)(的)?/g, " ")
     .replace(/[，,。！!？?]/g, " ")
     .replace(/\s+/g, " ")
@@ -55,7 +60,9 @@ function extractKeywords(input: string): string {
 function detectSort(input: string): string {
   if (/销量|卖得最多|热销/.test(input)) return "sales_desc";
   if (/按评分|评分从高|好评优先|口碑优先/.test(input)) return "rating_desc";
-  if (/最便宜|便宜|低价|价格低|性价比高|划算|价格从低/.test(input)) {
+  if (
+    /最便宜|便宜|低价|价格低|性价比高|划算|价格从低|按价格/.test(input)
+  ) {
     return "price_asc";
   }
   return "relevance";

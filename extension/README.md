@@ -24,14 +24,14 @@ SearchShop 的浏览器扩展。它在你已经登录的 Edge/Chrome 里执行�
 
 ```json
 {
-  "permissions": ["tabs", "scripting"],
+  "permissions": ["scripting"],
   "host_permissions": ["*://*.taobao.com/*", "*://*.tmall.com/*"]
 }
 ```
 
-- `tabs`：查找、复用和更新淘宝/天猫标签页。
 - `scripting`：向当前淘宝页面注入只读的商品提取函数。
 - host permissions：只允许操作淘宝和天猫页面。
+- 不申请 `tabs` 权限，不会读取所有标签页的 URL/标题。
 
 扩展不读取 Cookie，不访问其他网站，不上传页面内容。
 
@@ -53,6 +53,8 @@ ws://127.0.0.1:17890
   "browser": "Edge"
 }
 ```
+
+App 只接受扩展来源的 WebSocket 握手（`chrome-extension://`、`extension://` 或空 Origin），普通网页无法直接连接本地桥。
 
 之后 App 发送命令，扩展执行并返回结果：
 

@@ -111,7 +111,9 @@ function sleep(ms) {
 }
 
 function isTaobaoUrl(url) {
-  return /^https?:\/\/([^/]+\.)?(taobao|tmall)\.com\//i.test(url || "");
+  return /^https?:\/\/([^/]+\.)?(taobao|tmall)\.com(?::\d+)?(?:[/?#]|$)/i.test(
+    url || ""
+  );
 }
 
 async function findTab() {
@@ -164,6 +166,9 @@ async function waitForLoad(tabId, timeoutMs = 20000) {
 
 async function openTaobao(url) {
   const target = url || "https://www.taobao.com";
+  if (!isTaobaoUrl(target)) {
+    throw new Error("只允许打开淘宝/天猫页面");
+  }
   const existing = await findTab();
   let tab;
 

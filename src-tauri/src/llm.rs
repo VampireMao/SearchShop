@@ -23,6 +23,7 @@ pub struct LlmSettings {
     pub model: String,
     pub temperature: f64,
     pub api_key_set: bool,
+    pub configured: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -59,7 +60,29 @@ struct ResolvedConfig {
 }
 
 pub fn is_configured(settings: &LlmSettings) -> bool {
-    !settings.base_url.trim().is_empty() && !settings.model.trim().is_empty()
+    settings.configured
+        && !settings.base_url.trim().is_empty()
+        && !settings.model.trim().is_empty()
+}
+
+fn validate_base_url(base_url: &str) -> Result<()> {
+    let parsed = reqwest::Url::parse(base_url)
+        .map_err(|error| anyhow!("Base URL 格式无效：{error}"))?;
+
+    match parsed.scheme() {
+        "https" => Ok(()),
+        "http" => {
+            let host = parsed.host_str().unwrap_or("");
+            if host == "127.0.0.1" || host == "localhost" || host == "::1" {
+                Ok(())
+            } else {
+                Err(anyhow!(
+                    "远程模型地址必须使用 https；只有本机地址可以使用 http"
+                ))
+            }
+        }
+        scheme => Err(anyhow!("不支持的协议：{scheme}，请使用 https")),
+    }
 }
 
 fn stored_api_key() -> Option<String> {
@@ -73,12 +96,11 @@ pub async fn load_settings(db: &Db) -> Result<LlmSettings> {
     let provider = db::get_setting(db, "llm_provider")
         .await?
         .unwrap_or_else(|| DEFAULT_PROVIDER.to_string());
-    let base_url = db::get_setting(db, "llm_base_url")
-        .await?
-        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
-    let model = db::get_setting(db, "llm_model")
-        .await?
-        .unwrap_or_else(|| DEFAULT_MODEL.to_string());
+    let saved_base_url = db::get_setting(db, "llm_base_url").await?;
+    let saved_model = db::get_setting(db, "llm_model").await?;
+    let configured = saved_base_url.is_some() && saved_model.is_some();
+    let base_url = saved_base_url.unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+    let model = saved_model.unwrap_or_else(|| DEFAULT_MODEL.to_string());
     let temperature = db::get_setting(db, "llm_temperature")
         .await?
         .and_then(|value| value.parse::<f64>().ok())
@@ -91,6 +113,7 @@ pub async fn load_settings(db: &Db) -> Result<LlmSettings> {
         model,
         temperature,
         api_key_set: stored_api_key().is_some(),
+        configured,
     })
 }
 
@@ -100,9 +123,7 @@ pub async fn save_settings(db: &Db, input: LlmSettingsInput) -> Result<LlmSettin
         .trim()
         .trim_end_matches('/')
         .to_string();
-    if !(base_url.starts_with("http://") || base_url.starts_with("https://")) {
-        return Err(anyhow!("Base URL 必须以 http:// 或 https:// 开头"));
-    }
+    validate_base_url(&base_url)?;
 
     let model = input.model.trim().to_string();
     if model.is_empty() {
@@ -289,6 +310,7 @@ pub async fn rank_products(
 }
 
 async fn chat(config: &ResolvedConfig, messages: Vec<Value>, max_tokens: u32) -> Result<String> {
+    validate_base_url(&config.base_url)?;
     let url = endpoint(&config.base_url);
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
@@ -430,4 +452,25 @@ struct ChatMessage {
     content: Option<String>,
     #[serde(default)]
     reasoning_content: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_base_url;
+
+    #[test]
+    fn allows_loopback_http() {
+        assert!(validate_base_url("http://127.0.0.1:11434/v1").is_ok());
+        assert!(validate_base_url("http://localhost:11434/v1").is_ok());
+    }
+
+    #[test]
+    fn allows_remote_https() {
+        assert!(validate_base_url("https://api.example.com/v1").is_ok());
+    }
+
+    #[test]
+    fn rejects_remote_http() {
+        assert!(validate_base_url("http://api.example.com/v1").is_err());
+    }
 }

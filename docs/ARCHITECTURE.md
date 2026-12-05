@@ -153,6 +153,7 @@ sequenceDiagram
 实现：`src-tauri/src/bridge.rs`。
 
 - 监听：`127.0.0.1:17890`，只绑定本机回环地址。
+- 握手时校验 `Origin`：只接受本机扩展来源（`chrome-extension://`、`extension://`）或空 Origin；普通网页的 WebSocket 会被拒绝。
 - 握手：扩展发送：
 
   ```json
@@ -202,9 +203,9 @@ sequenceDiagram
 
 `extension/background.js` 是 MV3 service worker，权限：
 
-- `tabs`：查找/更新淘宝标签页。
 - `scripting`：向当前淘宝页注入只读的提取函数。
 - host permissions：`*://*.taobao.com/*`、`*://*.tmall.com/*`。
+- 不申请 `tabs` 权限；标签页查询/更新只针对 host 权限覆盖的淘宝/天猫页面。
 
 ### 7.1 登录与风控检测
 
@@ -300,6 +301,8 @@ score = 销量分 × 0.55 + 评分分 × 0.25 + 价格分 × 0.20
 | `llm_temperature` | 0–2，默认 0.2 |
 
 API Key 使用 `keyring` 保存到系统凭据管理器（服务名 `SearchShop`），不写入 SQLite，也不返回给前端。前端只能读到 `apiKeySet` 布尔值。
+
+`configured` 标记配置是否真正保存过；没有保存过配置时，Agent 不会调用模型，直接走本地排序。远程端点必须使用 HTTPS；只有 `127.0.0.1`、`localhost`、`::1` 允许 HTTP。
 
 请求地址：
 

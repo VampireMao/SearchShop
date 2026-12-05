@@ -9,6 +9,10 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot};
+use tokio_tungstenite::tungstenite::handshake::server::{
+    ErrorResponse, Request, Response,
+};
+use tokio_tungstenite::tungstenite::http::{Response as HttpResponse, StatusCode};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::models::BrowserInfo;
@@ -178,7 +182,30 @@ async fn handle_connection(
     bridge: ExtensionBridge,
     app: AppHandle,
 ) -> Result<()> {
-    let mut ws = tokio_tungstenite::accept_async(stream).await?;
+    let mut ws = tokio_tungstenite::accept_hdr_async(
+        stream,
+        |request: &Request, response: Response| {
+            let origin = request
+                .headers()
+                .get("origin")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("");
+            let allowed = origin.is_empty()
+                || origin.starts_with("chrome-extension://")
+                || origin.starts_with("extension://");
+
+            if allowed {
+                Ok(response)
+            } else {
+                let error: ErrorResponse = HttpResponse::builder()
+                    .status(StatusCode::FORBIDDEN)
+                    .body(Some("invalid origin".to_string()))
+                    .expect("valid error response");
+                Err(error)
+            }
+        },
+    )
+    .await?;
 
     let hello = tokio::time::timeout(Duration::from_secs(5), ws.next())
         .await
