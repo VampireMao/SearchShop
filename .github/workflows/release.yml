@@ -21,6 +21,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -57,6 +58,39 @@ jobs:
       - name: Test Rust
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+      - name: Generate release notes
+        id: notes
+        shell: bash
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match "v*" HEAD^ 2>/dev/null || true)
+          if [ -n "$previous" ]; then
+            changes=$(git log --no-merges --pretty=format:"- %s" "$previous..HEAD")
+          else
+            changes=$(git log --no-merges --pretty=format:"- %s" HEAD)
+          fi
+          if [ -z "$changes" ]; then
+            changes="- 维护性更新"
+          fi
+          {
+            echo "## 更新内容"
+            echo ""
+            echo "$changes"
+            echo ""
+            echo "## 安装"
+            echo ""
+            echo "Windows 10/11 安装包："
+            echo ""
+            echo "- \`*_x64-setup.exe\`：NSIS 安装包（推荐）"
+            echo "- \`*_x64_en-US.msi\`：MSI 安装包"
+            echo ""
+            echo "安装后打开 App，点击“打开扩展目录”，在 Edge/Chrome 中加载扩展，然后在设置页配置模型端点、模型名和 API Key。"
+            echo ""
+            echo "详细说明见 [README](https://github.com/VampireMao/SearchShop#readme)。"
+          } > release-notes.md
+          echo "body<<EOF" >> "$GITHUB_OUTPUT"
+          cat release-notes.md >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
       - name: Build and publish
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
@@ -64,16 +98,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "SearchShop ${{ github.ref_name }}"
-          releaseBody: |
-            ## SearchShop ${{ github.ref_name }}
-
-            Windows 10/11 安装包：
-
-            - `*_x64-setup.exe`：NSIS 安装包（推荐）
-            - `*_x64_en-US.msi`：MSI 安装包
-
-            安装后打开 App，点击“打开扩展目录”，在 Edge/Chrome 中加载扩展，然后在设置页配置模型端点、模型名和 API Key。
-
-            详细说明见 [README](https://github.com/VampireMao/SearchShop#readme)。
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
