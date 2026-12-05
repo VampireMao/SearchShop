@@ -124,6 +124,24 @@ src-tauri/target/release/bundle/msi/SearchShop_<version>_x64_en-US.msi
 
 首次构建 NSIS/MSI 时，Tauri 可能会下载 WiX / NSIS 工具链。
 
+### GitHub Actions 自动发布
+
+仓库内置两个 workflow：
+
+- `.github/workflows/ci.yml`：push 到 `main` 或提交 PR 时，安装依赖、构建前端并运行 Rust 单测。
+- `.github/workflows/release.yml`：推送 `v*` tag 时，校验 tag 与 `tauri.conf.json` 版本一致，构建 NSIS/MSI，并自动发布到 GitHub Releases。
+
+发布新版本：
+
+```bash
+# 先同步 package.json、src-tauri/tauri.conf.json、src-tauri/Cargo.toml 的版本号
+git tag v0.1.3
+git push origin main
+git push origin v0.1.3
+```
+
+tag 版本必须和 `tauri.conf.json` 的 `version` 一致，否则 Release workflow 会失败。详细流程见 [CONTRIBUTING.md](CONTRIBUTING.md#发布流程)。
+
 ### 加载浏览器扩展
 
 扩展是未打包的 Manifest V3 扩展，需要手动加载：
@@ -202,6 +220,7 @@ src-tauri/target/release/bundle/msi/SearchShop_<version>_x64_en-US.msi
 
 ```text
 SearchShop/
+├─ .github/workflows/      # CI 与 Release
 ├─ src/                    # Vue 3 前端
 │  ├─ components/          # 三栏工作台、设置页等
 │  ├─ stores/task.ts       # 任务状态、查询解析、事件处理

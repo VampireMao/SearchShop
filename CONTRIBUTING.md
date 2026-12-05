@@ -58,6 +58,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 
 - [ ] `npm run build` 通过
 - [ ] `cargo test --manifest-path src-tauri/Cargo.toml` 通过
+- [ ] GitHub Actions 的 `CI` workflow 通过
 - [ ] 手动验证：扩展连接 → 搜索 → 翻页 → 排序 → 导出
 - [ ] 没有提交 API Key、Cookie、订单信息、数据库或构建产物
 - [ ] UI 文案为中文，代码注释简洁
@@ -105,6 +106,36 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 - 如果使用远程模型，请使用自己的 Key，并只放在设置页里。
 - 不要在 Issue、PR、日志或截图中暴露 Key、Cookie、订单信息或完整账号信息。
 - 模型返回非法 JSON 时应回退本地排序；新增模型适配时请保留这个回退行为。
+
+## 发布流程
+
+发布由 GitHub Actions 完成，维护者只需要推 tag。
+
+1. 同步版本号：
+   - `package.json`
+   - `src-tauri/tauri.conf.json`
+   - `src-tauri/Cargo.toml`
+2. 同步 lockfile：
+
+   ```bash
+   npm install --package-lock-only --ignore-scripts
+   ```
+
+3. 提交版本变更。
+4. 打 tag 并推送：
+
+   ```bash
+   git tag v0.1.3
+   git push origin main
+   git push origin v0.1.3
+   ```
+
+5. GitHub Actions 的 `Release` workflow 会：
+   - 校验 tag 与 `tauri.conf.json` 版本一致。
+   - 构建 NSIS/MSI。
+   - 创建/更新 GitHub Release 并上传安装包。
+
+`releaseDraft` 当前为 `false`，会直接发布；如果希望先审核，把 `.github/workflows/release.yml` 里的 `releaseDraft` 改为 `true`。
 
 ## 报告问题
 
