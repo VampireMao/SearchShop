@@ -81,6 +81,10 @@ export interface BrowserInfo {
   message: string;
 }
 
+export interface Preferences {
+  backgroundSearch: boolean;
+}
+
 export interface LlmSettings {
   provider: string;
   baseUrl: string;
@@ -121,6 +125,9 @@ export const api = {
   extensionDir: () => invoke<string>("extension_dir"),
   openExtensionFolder: (path: string) =>
     invoke<void>("open_extension_folder", { path }),
+  getPreferences: () => invoke<Preferences>("get_preferences"),
+  savePreferences: (preferences: Preferences) =>
+    invoke<Preferences>("save_preferences", { preferences }),
   getLlmSettings: () => invoke<LlmSettings>("get_llm_settings"),
   saveLlmSettings: (input: LlmSettingsInput) =>
     invoke<LlmSettings>("save_llm_settings", { input }),

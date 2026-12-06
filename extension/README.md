@@ -49,7 +49,7 @@ ws://127.0.0.1:17890
 {
   "type": "hello",
   "token": "searchshop-local",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "browser": "Edge"
 }
 ```
@@ -70,7 +70,8 @@ App 只接受扩展来源的 WebSocket 握手（`chrome-extension://`、`extensi
 
 | action | 作用 |
 | --- | --- |
-| `open` | 打开或复用淘宝标签页 |
+| `open` | 打开或复用淘宝标签页；`payload.background=true` 时使用后台专用标签页 |
+| `close` | 关闭后台搜索专用标签页 |
 | `state` | 检测登录页、登录文本、风控和页面标题 |
 | `extract` | 滚动并提取当前页商品 |
 | `next` | 点击“下一页”或使用 URL `page` 参数 |

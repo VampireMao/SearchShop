@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SearchShop Bridge",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "在你自己已登录的 Edge/Chrome 里执行 SearchShop 淘宝搜索采集。",
   "permissions": ["scripting"],
   "host_permissions": ["*://*.taobao.com/*", "*://*.tmall.com/*"],

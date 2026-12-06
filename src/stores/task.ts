@@ -7,6 +7,7 @@ import {
   type LlmSettings,
   type LlmSettingsInput,
   type LlmTestResult,
+  type Preferences,
   type Product,
   type SearchSpec,
   type TaskEvent,
@@ -24,6 +25,7 @@ interface TaskState {
   browserInfo: BrowserInfo | null;
   extensionDir: string;
   llmSettings: LlmSettings | null;
+  preferences: Preferences | null;
   settingsOpen: boolean;
   unlisten: UnlistenFn | null;
   unlistenBrowser: UnlistenFn | null;
@@ -147,6 +149,7 @@ export const useTaskStore = defineStore("task", {
     browserInfo: null,
     extensionDir: "",
     llmSettings: null,
+    preferences: null,
     settingsOpen: false,
     unlisten: null,
     unlistenBrowser: null,
@@ -175,6 +178,7 @@ export const useTaskStore = defineStore("task", {
       await this.bindBrowserEvents();
       await this.refreshBrowserStatus();
       await this.loadExtensionDir();
+      await this.loadPreferences();
       await this.refreshTasks();
       if (this.tasks.length > 0) {
         await this.selectTask(this.tasks[0].id);
@@ -275,8 +279,22 @@ export const useTaskStore = defineStore("task", {
     },
 
     async openSettings() {
+      await this.loadPreferences();
       await this.loadLlmSettings();
       this.settingsOpen = true;
+    },
+
+    async loadPreferences() {
+      try {
+        this.preferences = await api.getPreferences();
+      } catch {
+        this.preferences = null;
+      }
+    },
+
+    async savePreferences(preferences: Preferences) {
+      this.preferences = await api.savePreferences(preferences);
+      return this.preferences;
     },
 
     closeSettings() {

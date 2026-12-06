@@ -84,6 +84,8 @@ pub fn run() {
             commands::browser_status,
             commands::extension_dir,
             commands::open_extension_folder,
+            commands::get_preferences,
+            commands::save_preferences,
             commands::get_llm_settings,
             commands::save_llm_settings,
             commands::test_llm_connection,

@@ -46,6 +46,7 @@ const form = reactive({
 const testResult = ref<LlmTestResult | null>(null);
 const testing = ref(false);
 const saving = ref(false);
+const backgroundSearch = ref(true);
 
 function fillForm() {
   const settings = store.llmSettings;
@@ -57,6 +58,9 @@ function fillForm() {
 }
 
 onMounted(async () => {
+  if (!store.preferences) {
+    await store.loadPreferences();
+  }
   if (!store.llmSettings) {
     await store.loadLlmSettings();
   }
@@ -69,6 +73,30 @@ watch(
   },
   { immediate: true },
 );
+
+watch(
+  () => store.preferences,
+  (preferences) => {
+    if (preferences) {
+      backgroundSearch.value = preferences.backgroundSearch;
+    }
+  },
+  { immediate: true },
+);
+
+async function onBackgroundToggle() {
+  try {
+    await store.savePreferences({
+      backgroundSearch: backgroundSearch.value,
+    });
+    message.success(
+      backgroundSearch.value ? "已切换为后台搜索" : "已切换为当前标签页搜索",
+    );
+  } catch (error) {
+    message.error(String(error));
+    backgroundSearch.value = store.preferences?.backgroundSearch ?? true;
+  }
+}
 
 function onProviderChange() {
   const preset = presets.find((item) => item.value === form.provider);
@@ -129,9 +157,10 @@ function close() {
     <section class="settings-modal" aria-label="模型设置">
       <header class="settings-head">
         <div>
-          <h2>模型设置</h2>
+          <h2>设置</h2>
           <p>
-            兼容 OpenAI 的 <code>/chat/completions</code> 接口：DeepSeek、OpenAI、Ollama
+            配置模型接口与搜索标签页行为。模型兼容 OpenAI 的
+            <code>/chat/completions</code> 接口：DeepSeek、OpenAI、Ollama
             或任意自建服务都可以。
           </p>
         </div>
@@ -194,6 +223,18 @@ function close() {
             step="0.1"
           />
         </label>
+
+        <div class="form-field">
+          <span>搜索标签页</span>
+          <label class="switch-row">
+            <input
+              v-model="backgroundSearch"
+              type="checkbox"
+              @change="onBackgroundToggle"
+            />
+            <span>在后台标签页搜索（登录/验证时自动切前台）</span>
+          </label>
+        </div>
       </div>
 
       <p class="settings-hint">

@@ -58,6 +58,7 @@ SearchShop 换了一个思路：
 
 - **自然语言搜索**：`20元以内ESP32-C5`、`500元以内机械键盘，评分4.8以上，按销量`；优先由已配置模型解析关键词与筛选条件，未配置模型时使用本地规则兜底。
 - **使用真实浏览器会话**：通过 Edge/Chrome 扩展操作你已登录的淘宝页面。
+- **后台搜索**：默认在独立后台标签页执行搜索采集，只有登录/验证码时才自动切到前台；可在设置页关闭，改为使用当前标签页。
 - **人工接管**：检测到登录页、验证码或风控时暂停，用户处理后可继续任务。
 - **多页采集**：默认 5 页，支持懒加载滚动、逐屏累积、去重和广告过滤。
 - **AI 重排**：默认取 60 个候选，先由模型剔除型号/品类不匹配的商品，再按相关性、性价比、销量和风险排序，输出 Top 20；明显低于同批中位价的商品会标注“可能是配件/最低 SKU 价”并降权。
@@ -136,9 +137,9 @@ src-tauri/target/release/bundle/msi/SearchShop_<version>_x64_en-US.msi
 
 ```bash
 # 先同步 package.json、src-tauri/tauri.conf.json、src-tauri/Cargo.toml 的版本号
-git tag v0.2.1
+git tag v0.3.0
 git push origin main
-git push origin v0.2.1
+git push origin v0.3.0
 ```
 
 tag 版本必须和 `tauri.conf.json` 的 `version` 一致，否则 Release workflow 会失败。详细流程见 [CONTRIBUTING.md](CONTRIBUTING.md#发布流程)。

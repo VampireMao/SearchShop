@@ -57,7 +57,13 @@ async fn connect_browser(ctx: &AgentContext) -> Result<()> {
         ));
     }
 
-    open_url(ctx, "https://www.taobao.com", Duration::from_secs(40)).await?;
+    open_url(
+        ctx,
+        "https://www.taobao.com",
+        Duration::from_secs(40),
+        false,
+    )
+    .await?;
     let _ = ctx
         .bridge
         .call("focus", json!({}), Duration::from_secs(10))
@@ -65,10 +71,19 @@ async fn connect_browser(ctx: &AgentContext) -> Result<()> {
     Ok(())
 }
 
-async fn open_url(ctx: &AgentContext, url: &str, timeout: Duration) -> Result<()> {
+async fn open_url(
+    ctx: &AgentContext,
+    url: &str,
+    timeout: Duration,
+    background: bool,
+) -> Result<()> {
     let _ = ctx
         .bridge
-        .call("open", json!({ "url": url }), timeout)
+        .call(
+            "open",
+            json!({ "url": url, "background": background }),
+            timeout,
+        )
         .await?;
     Ok(())
 }
@@ -102,6 +117,28 @@ async fn next_page(ctx: &AgentContext, page_no: i64) -> Result<bool> {
 }
 
 async fn run_real_task(ctx: &AgentContext, task_id: &str) -> Result<()> {
+    let background = db::get_setting(&ctx.db, "background_search")
+        .await?
+        .as_deref()
+        != Some("false");
+
+    let result = run_real_task_inner(ctx, task_id, background).await;
+
+    if background {
+        let _ = ctx
+            .bridge
+            .call("close", json!({}), Duration::from_secs(10))
+            .await;
+    }
+
+    result
+}
+
+async fn run_real_task_inner(
+    ctx: &AgentContext,
+    task_id: &str,
+    background: bool,
+) -> Result<()> {
     let task = db::get_task(&ctx.db, task_id).await?;
     let mut spec = db::get_task_spec(&ctx.db, task_id).await?;
     let total = task.total.max(1);
@@ -175,6 +212,7 @@ async fn run_real_task(ctx: &AgentContext, task_id: &str) -> Result<()> {
         ctx,
         &taobao::search_url(&spec),
         Duration::from_secs(40),
+        background,
     )
     .await?;
 
@@ -195,6 +233,7 @@ async fn run_real_task(ctx: &AgentContext, task_id: &str) -> Result<()> {
         ctx,
         &taobao::search_url(&spec),
         Duration::from_secs(40),
+        background,
     )
     .await?;
     tokio::time::sleep(Duration::from_millis(1200)).await;
@@ -215,6 +254,7 @@ async fn run_real_task(ctx: &AgentContext, task_id: &str) -> Result<()> {
                 ctx,
                 &taobao::search_url(&spec),
                 Duration::from_secs(40),
+                background,
             )
             .await?;
             tokio::time::sleep(Duration::from_millis(1200)).await;

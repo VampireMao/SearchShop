@@ -10,7 +10,8 @@ use crate::db;
 use crate::llm::{self, LlmSettings, LlmSettingsInput, LlmTestResult};
 use crate::markdown;
 use crate::models::{
-    AppInfo, BrowserInfo, Product, SearchSpec, SkuInspection, TaskDetail, TaskRow,
+    AppInfo, BrowserInfo, Preferences, Product, SearchSpec, SkuInspection, TaskDetail,
+    TaskRow,
 };
 use crate::ranking;
 use crate::state::AppState;
@@ -247,6 +248,35 @@ pub fn resume_task(task_id: String, state: State<'_, AppState>) -> Result<(), St
 #[tauri::command]
 pub fn browser_status(state: State<'_, AppState>) -> Option<BrowserInfo> {
     state.bridge.info()
+}
+
+#[tauri::command]
+pub async fn get_preferences(state: State<'_, AppState>) -> Result<Preferences, String> {
+    let value = db::get_setting(&state.db, "background_search")
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(Preferences {
+        background_search: value.as_deref() != Some("false"),
+    })
+}
+
+#[tauri::command]
+pub async fn save_preferences(
+    preferences: Preferences,
+    state: State<'_, AppState>,
+) -> Result<Preferences, String> {
+    db::set_setting(
+        &state.db,
+        "background_search",
+        if preferences.background_search {
+            "true"
+        } else {
+            "false"
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(preferences)
 }
 
 #[tauri::command]

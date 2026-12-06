@@ -1,7 +1,7 @@
 {
   "name": "search-shop",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "AI shopping search workbench for Taobao with browser-session collection and local/OpenAI-compatible LLM ranking.",
   "author": "VampireMao",
   "license": "MIT",

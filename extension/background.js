@@ -4,6 +4,7 @@ const TAOBAO_URLS = ["*://*.taobao.com/*", "*://*.tmall.com/*"];
 let socket = null;
 let reconnectTimer = null;
 let currentTabId = null;
+let dedicatedTabId = null;
 
 function detectBrowser() {
   const ua = navigator.userAgent;
@@ -39,7 +40,7 @@ function connect() {
     send({
       type: "hello",
       token: "searchshop-local",
-      version: "0.1.1",
+      version: "0.1.2",
       browser: detectBrowser(),
     });
   };
@@ -90,7 +91,9 @@ function connect() {
 async function handleCommand(action, payload) {
   switch (action) {
     case "open":
-      return openTaobao(payload.url);
+      return openTaobao(payload.url, payload.background === true);
+    case "close":
+      return closeSearchTab();
     case "state":
       return getPageState();
     case "extract":
@@ -153,6 +156,16 @@ async function inspectProduct(url) {
 }
 
 async function findTab() {
+  if (dedicatedTabId !== null) {
+    try {
+      const tab = await chrome.tabs.get(dedicatedTabId);
+      if (tab) return tab;
+    } catch {
+      // ignore
+    }
+    throw new Error("后台搜索标签页已关闭，请重新开始任务");
+  }
+
   if (currentTabId !== null) {
     try {
       const tab = await chrome.tabs.get(currentTabId);
@@ -200,18 +213,38 @@ async function waitForLoad(tabId, timeoutMs = 20000) {
   }
 }
 
-async function openTaobao(url) {
+async function openTaobao(url, background = false) {
   const target = url || "https://www.taobao.com";
   if (!isTaobaoUrl(target)) {
     throw new Error("只允许打开淘宝/天猫页面");
   }
-  const existing = await findTab();
+
   let tab;
 
-  if (existing) {
-    tab = await chrome.tabs.update(existing.id, { url: target, active: true });
-  } else {
+  if (background) {
+    if (dedicatedTabId !== null) {
+      try {
+        tab = await chrome.tabs.update(dedicatedTabId, {
+          url: target,
+          active: false,
+        });
+      } catch {
+        dedicatedTabId = null;
+      }
+    }
+    if (!tab) {
+      tab = await chrome.tabs.create({ url: target, active: false });
+    }
+  } else if (dedicatedTabId !== null) {
+    // 后台任务进行中，用户手动“打开淘宝”时另开前台标签页，避免打断任务。
     tab = await chrome.tabs.create({ url: target, active: true });
+  } else {
+    const existing = await findTab();
+    if (existing) {
+      tab = await chrome.tabs.update(existing.id, { url: target, active: true });
+    } else {
+      tab = await chrome.tabs.create({ url: target, active: true });
+    }
   }
 
   if (!tab || tab.id === undefined) {
@@ -219,8 +252,12 @@ async function openTaobao(url) {
   }
 
   currentTabId = tab.id;
+  if (background) {
+    dedicatedTabId = tab.id;
+  }
+
   await waitForLoad(tab.id);
-  await sleep(1200);
+  await sleep(background ? 400 : 1200);
 
   const updated = await chrome.tabs.get(tab.id);
   return {
@@ -228,6 +265,25 @@ async function openTaobao(url) {
     url: updated.url || target,
     title: updated.title || "",
   };
+}
+
+async function closeSearchTab() {
+  if (dedicatedTabId === null) {
+    return { closed: false };
+  }
+
+  const id = dedicatedTabId;
+  dedicatedTabId = null;
+  if (currentTabId === id) {
+    currentTabId = null;
+  }
+
+  try {
+    await chrome.tabs.remove(id);
+    return { closed: true };
+  } catch {
+    return { closed: false };
+  }
 }
 
 async function execute(tabId, func) {

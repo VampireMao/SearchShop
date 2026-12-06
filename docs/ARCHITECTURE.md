@@ -119,6 +119,14 @@ sequenceDiagram
 
 筛选条件只来自查询文本，没有额外的点选筛选行。
 
+### 4.4 搜索标签页
+
+`background_search` 存在 `settings` 表，默认 `true`：
+
+- 后台模式：扩展用 `chrome.tabs.create({ active: false })` 创建专用标签页，后续打开搜索页、采集、翻页都作用于这个标签页；检测到登录页、验证码或风控时，`focus` 把它切到前台；任务结束或取消后，Agent 发送 `close` 关闭专用标签页。
+- 前台模式：复用当前淘宝标签页，与旧行为一致。
+- 「打开淘宝」按钮始终前台打开，不受该设置影响。
+
 ## 5. Rust Agent
 
 入口在 `src-tauri/src/lib.rs`：
