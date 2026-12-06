@@ -40,7 +40,7 @@ function connect() {
     send({
       type: "hello",
       token: "searchshop-local",
-      version: "0.1.2",
+      version: "0.1.3",
       browser: detectBrowser(),
     });
   };
@@ -601,6 +601,48 @@ async function readSkuOptions() {
     if (elements.length >= 30) break;
   }
 
+  const readShipping = () => {
+    const pattern =
+      /(?:快递费|快递|配送费|配送|物流费|物流|运费(?!险))\s*[:：]?\s*(?:至\s*\S{0,16}\s*)?(免运费|包邮|[¥￥]\s*[\d,]+(?:\.\d+)?)/;
+    const selectors = [
+      '[class*="Delivery"]',
+      '[class*="delivery"]',
+      '[class*="Logistics"]',
+      '[class*="logistics"]',
+      '[class*="Freight"]',
+      '[class*="freight"]',
+      '[class*="Shipping"]',
+      '[class*="shipping"]',
+    ];
+
+    const parse = (text) => {
+      const match = String(text || "").match(pattern);
+      if (!match) return null;
+      const value = match[1];
+      if (value === "免运费" || value === "包邮") return 0;
+      const price = Number(value.replace(/[¥￥,\s]/g, ""));
+      return Number.isFinite(price) && price > 0 ? price : null;
+    };
+
+    for (const selector of selectors) {
+      for (const element of Array.from(document.querySelectorAll(selector))) {
+        const text = (element.innerText || "").trim();
+        if (!text || text.length > 400) continue;
+        const shipping = parse(text);
+        if (shipping !== null) return shipping;
+      }
+    }
+
+    const bodyText = (document.body.innerText || "").slice(0, 30000);
+    for (const line of bodyText.split("\n")) {
+      if (!/快递|运费|物流|配送/.test(line)) continue;
+      const shipping = parse(line);
+      if (shipping !== null) return shipping;
+    }
+
+    return null;
+  };
+
   const skus = [];
   for (const element of elements) {
     try {
@@ -625,7 +667,7 @@ async function readSkuOptions() {
     }
   }
 
-  return { title: document.title, skus };
+  return { title: document.title, skus, shipping: readShipping() };
 }
 
 connect();

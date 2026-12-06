@@ -176,9 +176,22 @@ pub async fn check_product_price(
         format!("「{page_title}」没有找到与搜索关键词匹配的套餐")
     })?;
 
+    let shipping = inspection
+        .shipping
+        .filter(|value| value.is_finite() && *value >= 0.0);
+    let total = ((sku.price + shipping.unwrap_or(0.0)) * 100.0).round() / 100.0;
+
+    let price_note = match shipping {
+        Some(cost) if cost > 0.0 => format!(
+            "商品 ¥{:.2} + 运费 ¥{:.2} = ¥{total:.2}",
+            sku.price, cost
+        ),
+        Some(_) => format!("¥{:.2}（包邮）", sku.price),
+        None => format!("¥{:.2}（运费未识别）", sku.price),
+    };
     let note = format!(
-        "已核价：{} · ¥{:.2}（搜索卡片价 ¥{:.2}）",
-        sku.name, sku.price, product.price
+        "已核价：{} · {price_note}（搜索卡片价 ¥{:.2}）",
+        sku.name, product.price
     );
     let reason = match product.ai_reason.as_deref() {
         Some(existing) if !existing.trim().is_empty() && !existing.starts_with("已核价") => {
@@ -187,7 +200,7 @@ pub async fn check_product_price(
         _ => note,
     };
 
-    db::update_product_price(&state.db, product_id, sku.price, &reason)
+    db::update_product_price(&state.db, product_id, total, &reason)
         .await
         .map_err(|e| e.to_string())
 }

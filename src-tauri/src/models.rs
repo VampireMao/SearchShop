@@ -75,6 +75,8 @@ pub struct SkuInspection {
     pub title: String,
     #[serde(default)]
     pub skus: Vec<SkuOption>,
+    #[serde(default)]
+    pub shipping: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]

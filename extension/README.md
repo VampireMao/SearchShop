@@ -49,7 +49,7 @@ ws://127.0.0.1:17890
 {
   "type": "hello",
   "token": "searchshop-local",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "browser": "Edge"
 }
 ```
