@@ -137,9 +137,9 @@ src-tauri/target/release/bundle/msi/SearchShop_<version>_x64_en-US.msi
 
 ```bash
 # 先同步 package.json、src-tauri/tauri.conf.json、src-tauri/Cargo.toml 的版本号
-git tag v0.3.0
+git tag v0.3.1
 git push origin main
-git push origin v0.3.0
+git push origin v0.3.1
 ```
 
 tag 版本必须和 `tauri.conf.json` 的 `version` 一致，否则 Release workflow 会失败。详细流程见 [CONTRIBUTING.md](CONTRIBUTING.md#发布流程)。

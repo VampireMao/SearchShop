@@ -125,9 +125,9 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 4. 打 tag 并推送：
 
    ```bash
-   git tag v0.3.0
+   git tag v0.3.1
    git push origin main
-   git push origin v0.3.0
+   git push origin v0.3.1
    ```
 
 5. GitHub Actions 的 `Release` workflow 会：
