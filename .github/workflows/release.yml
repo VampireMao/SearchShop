@@ -64,10 +64,11 @@ jobs:
         run: |
           previous=$(git describe --tags --abbrev=0 --match "v*" HEAD^ 2>/dev/null || true)
           if [ -n "$previous" ]; then
-            changes=$(git log --no-merges --pretty=format:"- %s" "$previous..HEAD")
+            range="$previous..HEAD"
           else
-            changes=$(git log --no-merges --pretty=format:"- %s" HEAD)
+            range="HEAD"
           fi
+          changes=$(git log --no-merges --pretty=format:"%s" "$range" | grep -Ev '^(chore|ci|docs|test|build|style)(\(.+\))?:' | sed 's/^/- /' || true)
           if [ -z "$changes" ]; then
             changes="- 维护性更新"
           fi
