@@ -1,0 +1,2 @@
+# 迁移文件必须保持 LF，否则 SQLx 校验和会随构建环境变化，导致升级后启动失败。
+src-tauri/migrations/*.sql text eol=lf

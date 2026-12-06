@@ -23,7 +23,9 @@ pub async fn init(path: &Path) -> Result<Db> {
         .connect_with(options)
         .await?;
 
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    let migrator = sqlx::migrate!("./migrations");
+    repair_migration_checksums(&pool, &migrator).await?;
+    migrator.run(&pool).await?;
 
     // 应用重启后，把上次中断的未完成任务标记为失败，避免 UI 卡在“运行中”。
     sqlx::query(
@@ -35,6 +37,43 @@ pub async fn init(path: &Path) -> Result<Db> {
     .await?;
 
     Ok(pool)
+}
+
+/// 不同构建环境的换行符差异会改变 SQLx 迁移文件的校验和。
+/// 迁移已成功应用时，把旧校验和更新为当前构建的值，避免升级后无法启动。
+async fn repair_migration_checksums(
+    db: &Db,
+    migrator: &sqlx::migrate::Migrator,
+) -> Result<()> {
+    let exists: Option<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_optional(db)
+    .await?;
+    if exists.is_none() {
+        return Ok(());
+    }
+
+    for migration in migrator.iter() {
+        let stored: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT checksum FROM _sqlx_migrations WHERE version = ? AND success = 1",
+        )
+        .bind(migration.version)
+        .fetch_optional(db)
+        .await?;
+
+        if let Some(stored) = stored {
+            if stored != migration.checksum.as_ref() {
+                sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+                    .bind(migration.checksum.as_ref())
+                    .bind(migration.version)
+                    .execute(db)
+                    .await?;
+            }
+        }
+    }
+
+    Ok(())
 }
 
 pub fn now() -> String {
@@ -287,4 +326,37 @@ pub async fn list_products(db: &Db, task_id: &str) -> Result<Vec<Product>> {
     .fetch_all(db)
     .await?;
     Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::repair_migration_checksums;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    #[tokio::test]
+    async fn repairs_changed_migration_checksum() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let migrator = sqlx::migrate!("./migrations");
+        migrator.run(&pool).await.unwrap();
+
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = 1")
+            .bind(vec![0u8; 48])
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        repair_migration_checksums(&pool, &migrator).await.unwrap();
+
+        let stored: Vec<u8> =
+            sqlx::query_scalar("SELECT checksum FROM _sqlx_migrations WHERE version = 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let expected = migrator.iter().next().unwrap().checksum.to_vec();
+        assert_eq!(stored, expected);
+    }
 }
